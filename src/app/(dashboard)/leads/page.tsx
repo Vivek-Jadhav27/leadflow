@@ -893,12 +893,26 @@ export default function LeadsPage() {
 
                       <td className="px-4 py-3">
                         <div className="flex flex-col min-w-0">
-                          <Link
-                            href={ROUTES.LEAD_DETAIL(lead.id)}
-                            className="font-bold text-[#2d3e50] hover:text-[#ff7a59] hover:underline truncate"
-                          >
-                            {lead.firstName} {lead.lastName}
-                          </Link>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <Link
+                              href={ROUTES.LEAD_DETAIL(lead.id)}
+                              className="font-bold text-[#2d3e50] hover:text-[#ff7a59] hover:underline truncate"
+                            >
+                              {lead.firstName} {lead.lastName}
+                            </Link>
+                            {lead.linkedinUrl && (
+                              <a
+                                href={lead.linkedinUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                className="inline-flex shrink-0 p-0.5 rounded text-[#0a66c2] hover:bg-[#e7f7fa]"
+                                title="Open LinkedIn Profile"
+                              >
+                                <Linkedin className="h-3.5 w-3.5" />
+                              </a>
+                            )}
+                          </div>
                           <span className="text-[11px] text-[#7c98b6] truncate">
                             {lead.jobTitle}
                           </span>
