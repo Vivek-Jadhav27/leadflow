@@ -32,6 +32,7 @@ import { useAuthContext } from '@/context/AuthProvider';
 import { ROUTES } from '@/constants/routes';
 import { Button } from '@/components/ui/button';
 import { AddLeadDrawer } from '@/components/leads/AddLeadDrawer';
+import { LeadDetailPanel } from '@/components/leads/LeadDetailPanel';
 import { BulkUploadModal } from '@/components/leads/BulkUploadModal';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { formatDate } from '@/utils/date';
@@ -145,6 +146,7 @@ export default function LeadsPage() {
 
   // Drawers & Modals
   const [drawerOpen, setDrawerOpen] = useState(initialAction === 'new');
+  const [detailLeadId, setDetailLeadId] = useState<string | null>(null);
   const [editingLead, setEditingLead] = useState<Lead | null>(null);
   const [deletingLeadId, setDeletingLeadId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -477,7 +479,8 @@ export default function LeadsPage() {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="flex items-start gap-4">
+    <div className="flex-1 min-w-0 space-y-4">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-2 border-b border-[#dfe3eb]">
         <div>
@@ -1128,16 +1131,15 @@ export default function LeadsPage() {
 
                       <td className="px-4 py-3 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1">
-                          <Link href={ROUTES.LEAD_DETAIL(lead.id)}>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="h-7 w-7 p-0 text-[#7c98b6] hover:text-[#ff7a59]"
-                              title="View Lead Details"
-                            >
-                              <Eye className="h-3.5 w-3.5" />
-                            </Button>
-                          </Link>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setDetailLeadId(lead.id)}
+                            className="h-7 w-7 p-0 text-[#7c98b6] hover:text-[#ff7a59]"
+                            title="View Lead Details"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                          </Button>
 
                           <Button
                             variant="ghost"
@@ -1265,7 +1267,13 @@ export default function LeadsPage() {
         </div>
       </div>
 
+    </div>
+
+      {/* Docked lead detail (split view) */}
+      <LeadDetailPanel leadId={detailLeadId} onClose={() => setDetailLeadId(null)} />
+
       {/* Add / Edit Drawer */}
+
       <AddLeadDrawer
         isOpen={drawerOpen}
         leadToEdit={editingLead}
