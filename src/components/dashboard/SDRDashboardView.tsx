@@ -42,6 +42,7 @@ export function SDRDashboardView() {
   const {
     tasks,
     leads,
+    team,
     sequences,
     updateTaskStatus,
     rescheduleTask,
@@ -54,6 +55,7 @@ export function SDRDashboardView() {
   // Search & Filter state
   const [activeTab, setActiveTab] = useState<'all' | 'message' | 'followup' | 'completed'>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [sdrFilter, setSdrFilter] = useState<string>('all'); // admin only: 'all' or an SDR id
   const [copiedTaskId, setCopiedTaskId] = useState<string | null>(null);
 
   // Modals state
@@ -83,10 +85,32 @@ export function SDRDashboardView() {
 
   const userEmailNorm = useMemo(() => (user?.email || '').toLowerCase().trim(), [user?.email]);
 
-  // SDR can see their assigned/captured leads; Admin can see all leads in workspace
+  const isAdminView = Boolean(isAdmin || user?.role === 'admin');
+
+  // SDRs an admin can pick from: non-admin team members plus anyone who owns a lead
+  const sdrOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    team.forEach((m) => {
+      const r = (m.role || '').toLowerCase();
+      if (r.includes('admin') || r.includes('owner')) return;
+      map.set(m.id, m.name || m.email || m.id);
+    });
+    leads.forEach((l) => {
+      const id = l.assignedToId || l.capturedByUid;
+      if (id && !map.has(id) && id !== user?.uid) {
+        map.set(id, l.assignedToName || (l.assignedToEmail || '').split('@')[0] || id);
+      }
+    });
+    return Array.from(map, ([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+  }, [team, leads, user?.uid]);
+
+  // SDR can see their assigned/captured leads; Admin can see all leads in workspace (or one SDR's via the filter)
   const assignedLeads = useMemo(() => {
     return leads.filter((l) => {
-      if (isAdmin || user?.role === 'admin') return true;
+      if (isAdminView) {
+        if (sdrFilter === 'all') return true;
+        return (l.assignedToId || l.capturedByUid) === sdrFilter;
+      }
       const leadEmail = (l.assignedToEmail || '').toLowerCase().trim();
       return (
         (user?.uid && l.assignedToId === user.uid) ||
@@ -94,15 +118,16 @@ export function SDRDashboardView() {
         (userEmailNorm && leadEmail === userEmailNorm)
       );
     });
-  }, [leads, user?.uid, user?.role, isAdmin, userEmailNorm]);
+  }, [leads, user?.uid, isAdminView, sdrFilter, userEmailNorm]);
 
   // Map tasks to leads and enrich items for Today's Queue
   const todayItems = useMemo(() => {
     // 1. Gather all tasks assigned to this SDR that are due today or overdue pending
     const relevantTasks = tasks.filter((t) => {
-      const isAssigned =
-        (user?.uid && t.assignedToId === user.uid) ||
-        assignedLeads.some((l) => l.id === t.leadId);
+      const isAssigned = isAdminView && sdrFilter !== 'all'
+        ? t.assignedToId === sdrFilter || assignedLeads.some((l) => l.id === t.leadId)
+        : (user?.uid && t.assignedToId === user.uid) ||
+          assignedLeads.some((l) => l.id === t.leadId);
       if (!isAssigned) return false;
 
       const isDueTodayOrOverdue = t.dueDate <= todayStr && (t.status === 'pending' || t.status === 'overdue');
@@ -231,7 +256,7 @@ export function SDRDashboardView() {
     });
 
     return items;
-  }, [tasks, leads, sequences, assignedLeads, todayStr]);
+  }, [tasks, leads, sequences, assignedLeads, todayStr, isAdminView, sdrFilter, user?.uid]);
 
   // Tab filtering & search
   const filteredItems = useMemo(() => {
@@ -538,6 +563,23 @@ export function SDRDashboardView() {
               </h2>
             </div>
 
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+            {isAdminView && (
+              <select
+                value={sdrFilter}
+                onChange={(e) => setSdrFilter(e.target.value)}
+                aria-label="Filter by SDR"
+                className="rounded-md border border-[#cbd6e2] bg-white px-2.5 py-1.5 text-xs text-[#33475b] focus:border-[#ff7a59] focus:outline-hidden"
+              >
+                <option value="all">All SDRs</option>
+                {sdrOptions.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
+            )}
+
             {/* Search Box */}
             <div className="relative min-w-[240px]">
               <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#7c98b6]" />
@@ -557,6 +599,7 @@ export function SDRDashboardView() {
                   <X className="h-3.5 w-3.5" />
                 </button>
               )}
+            </div>
             </div>
           </div>
 
