@@ -431,6 +431,16 @@ export async function PATCH(req: NextRequest) {
       if (result.updates.connectionStatus === 'connected') {
         return json({ error: 'Use the "connection accepted" action to mark a connection as accepted.' }, 400);
       }
+      const curConn = snap.data()?.connectionStatus;
+      if (
+        (curConn === 'connected' || curConn === 'verified') &&
+        'connectionStatus' in result.updates &&
+        result.updates.connectionStatus !== 'connected' &&
+        result.updates.connectionStatus !== 'verified' &&
+        result.updates.connectionStatus !== 'declined'
+      ) {
+        return json({ error: 'Accepted connections can only be marked as declined.' }, 409);
+      }
       if (AWAITING_CONNECTION.includes(result.updates.connectionStatus as string) && !snap.data()?.connectionSentAt) {
         result.updates.connectionSentAt = now; // lets the extension list "sent, not accepted" newest first
       }

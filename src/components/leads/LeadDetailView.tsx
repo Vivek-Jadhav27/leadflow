@@ -496,6 +496,8 @@ export function LeadDetailView({ id, embedded = false, onClose }: LeadDetailView
   const [isEnrichOpen, setIsEnrichOpen] = useState(false);
   const [isReplyOpen, setIsReplyOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const [isConfirmAcceptOpen, setIsConfirmAcceptOpen] = useState(false);
+  const [isAcceptingConnection, setIsAcceptingConnection] = useState(false);
   const [replyText, setReplyText] = useState('');
   const [copiedText, setCopiedText] = useState<string | null>(null);
   const [selectedSeqToAssign, setSelectedSeqToAssign] = useState<string>('');
@@ -655,11 +657,20 @@ export function LeadDetailView({ id, embedded = false, onClose }: LeadDetailView
 
   const handleSetConnectionStatus = async (status: ConnectionStatus) => {
     if (!lead) return;
-    // These two are workflow transitions: the server also moves/releases the next sequence step.
+    const isAccepted = lead.connectionStatus === 'connected' || lead.connectionStatus === 'verified';
+
     if (status === 'connected') {
-      await markConnectionAccepted(lead.id);
+      if (isAccepted) return;
+      setIsConfirmAcceptOpen(true);
       return;
     }
+
+    if (isAccepted && status !== 'declined') {
+      toast.warning('Accepted connections can only be marked as declined.');
+      return;
+    }
+
+    // Workflow transition: the server also moves/releases the next sequence step.
     if (status === 'request_sent' || status === 'pending') {
       await markConnectionSent(lead.id);
       return;
@@ -848,7 +859,7 @@ export function LeadDetailView({ id, embedded = false, onClose }: LeadDetailView
                   className={`inline-flex items-center gap-1 rounded px-2.5 py-0.5 text-xs font-semibold border ${
                     lead.connectionStatus === 'connected'
                       ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                      : lead.connectionStatus === 'pending' || lead.connectionStatus === 'request_sent'
+                      : lead.connectionStatus === 'pending' || lead.connectionStatus === 'request_pending' || lead.connectionStatus === 'request_sent'
                       ? 'bg-amber-50 text-amber-700 border-amber-200'
                       : lead.connectionStatus === 'declined'
                       ? 'bg-rose-50 text-rose-700 border-rose-200'
@@ -857,13 +868,13 @@ export function LeadDetailView({ id, embedded = false, onClose }: LeadDetailView
                 >
                   {lead.connectionStatus === 'connected' ? (
                     <CheckCircle2 className="h-3 w-3" />
-                  ) : lead.connectionStatus === 'pending' || lead.connectionStatus === 'request_sent' ? (
+                  ) : lead.connectionStatus === 'pending' || lead.connectionStatus === 'request_pending' || lead.connectionStatus === 'request_sent' ? (
                     <Clock className="h-3 w-3" />
                   ) : (
                     <AlertCircle className="h-3 w-3" />
                   )}
                   <span>
-                    Connection: {lead.connectionStatus === 'connected' ? 'Connected' : lead.connectionStatus === 'request_sent' ? 'Request Sent' : lead.connectionStatus === 'pending' ? 'Pending' : lead.connectionStatus}
+                    Connection: {lead.connectionStatus === 'connected' ? 'Connected' : lead.connectionStatus === 'request_sent' ? 'Request Sent' : lead.connectionStatus === 'pending' || lead.connectionStatus === 'request_pending' ? 'Pending' : lead.connectionStatus}
                   </span>
                 </span>
 
@@ -1026,31 +1037,34 @@ export function LeadDetailView({ id, embedded = false, onClose }: LeadDetailView
             <div className="grid grid-cols-2 gap-2">
               <Button
                 size="sm"
-                variant={lead.connectionStatus === 'connected' ? 'primary' : 'outline'}
+                variant={lead.connectionStatus === 'connected' || lead.connectionStatus === 'verified' ? 'primary' : 'outline'}
                 onClick={() => handleSetConnectionStatus('connected')}
-                className={`h-8 text-xs font-semibold cursor-pointer ${
-                  lead.connectionStatus === 'connected'
-                    ? 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs ring-1 ring-emerald-500'
-                    : 'border-[#cbd6e2] text-slate-700 hover:bg-[#f5f8fa]'
+                disabled={lead.connectionStatus === 'connected' || lead.connectionStatus === 'verified'}
+                className={`h-8 text-xs font-semibold ${
+                  lead.connectionStatus === 'connected' || lead.connectionStatus === 'verified'
+                    ? 'bg-emerald-600 text-white hover:bg-emerald-600 shadow-xs ring-1 ring-emerald-500 disabled:opacity-100 cursor-default'
+                    : 'border-[#cbd6e2] text-slate-700 hover:bg-[#f5f8fa] cursor-pointer'
                 }`}
               >
                 <CheckCircle2 className="h-3.5 w-3.5 mr-1 text-emerald-400" />
                 <span>Accepted</span>
               </Button>
 
-              <Button
-                size="sm"
-                variant={lead.connectionStatus === 'pending' || lead.connectionStatus === 'request_sent' ? 'primary' : 'outline'}
-                onClick={() => handleSetConnectionStatus('request_sent')}
-                className={`h-8 text-xs font-semibold cursor-pointer ${
-                  lead.connectionStatus === 'pending' || lead.connectionStatus === 'request_sent'
-                    ? 'bg-amber-600 text-white hover:bg-amber-700 shadow-xs ring-1 ring-amber-500'
-                    : 'border-[#cbd6e2] text-slate-700 hover:bg-[#f5f8fa]'
-                }`}
-              >
-                <Clock className="h-3.5 w-3.5 mr-1" />
-                <span>Pending (Sent)</span>
-              </Button>
+              {lead.connectionStatus !== 'connected' && lead.connectionStatus !== 'verified' && (
+                <Button
+                  size="sm"
+                  variant={lead.connectionStatus === 'pending' || lead.connectionStatus === 'request_pending' || lead.connectionStatus === 'request_sent' ? 'primary' : 'outline'}
+                  onClick={() => handleSetConnectionStatus('request_sent')}
+                  className={`h-8 text-xs font-semibold cursor-pointer ${
+                    lead.connectionStatus === 'pending' || lead.connectionStatus === 'request_pending' || lead.connectionStatus === 'request_sent'
+                      ? 'bg-amber-600 text-white hover:bg-amber-700 shadow-xs ring-1 ring-amber-500'
+                      : 'border-[#cbd6e2] text-slate-700 hover:bg-[#f5f8fa]'
+                  }`}
+                >
+                  <Clock className="h-3.5 w-3.5 mr-1" />
+                  <span>Pending (Sent)</span>
+                </Button>
+              )}
 
               <Button
                 size="sm"
@@ -1066,20 +1080,27 @@ export function LeadDetailView({ id, embedded = false, onClose }: LeadDetailView
                 <span>Declined</span>
               </Button>
 
-              <Button
-                size="sm"
-                variant={lead.connectionStatus === 'not_connected' || lead.connectionStatus === 'not_started' ? 'primary' : 'outline'}
-                onClick={() => handleSetConnectionStatus('not_connected')}
-                className={`h-8 text-xs font-semibold cursor-pointer ${
-                  lead.connectionStatus === 'not_connected' || lead.connectionStatus === 'not_started'
-                    ? 'bg-slate-700 text-white shadow-xs'
-                    : 'border-[#cbd6e2] text-slate-700 hover:bg-[#f5f8fa]'
-                }`}
-              >
-                <HelpCircle className="h-3.5 w-3.5 mr-1" />
-                <span>Unknown</span>
-              </Button>
+              {lead.connectionStatus !== 'connected' && lead.connectionStatus !== 'verified' && (
+                <Button
+                  size="sm"
+                  variant={lead.connectionStatus === 'not_connected' || lead.connectionStatus === 'not_started' ? 'primary' : 'outline'}
+                  onClick={() => handleSetConnectionStatus('not_connected')}
+                  className={`h-8 text-xs font-semibold cursor-pointer ${
+                    lead.connectionStatus === 'not_connected' || lead.connectionStatus === 'not_started'
+                      ? 'bg-slate-700 text-white shadow-xs'
+                      : 'border-[#cbd6e2] text-slate-700 hover:bg-[#f5f8fa]'
+                  }`}
+                >
+                  <HelpCircle className="h-3.5 w-3.5 mr-1" />
+                  <span>Unknown</span>
+                </Button>
+              )}
             </div>
+            {(lead.connectionStatus === 'connected' || lead.connectionStatus === 'verified') && (
+              <p className="text-[11px] text-slate-500">
+                Connection accepted. Status can only be changed to Declined.
+              </p>
+            )}
           </div>
 
           {/* Outcome Quick Switcher */}
@@ -1969,6 +1990,26 @@ export function LeadDetailView({ id, embedded = false, onClose }: LeadDetailView
           </div>
         </div>
       )}
+
+      {/* Connection Accepted Confirmation */}
+      <ConfirmDialog
+        isOpen={isConfirmAcceptOpen}
+        title="Confirm Connection Accepted"
+        description={`Are you sure you want to mark ${lead.firstName} ${lead.lastName} as Connection Accepted? Once accepted, this lead can only be marked as Declined and cannot be moved back to Pending.`}
+        confirmLabel="Mark Accepted"
+        confirmVariant="secondary"
+        isLoading={isAcceptingConnection}
+        onConfirm={async () => {
+          setIsAcceptingConnection(true);
+          try {
+            await markConnectionAccepted(lead.id);
+          } finally {
+            setIsAcceptingConnection(false);
+            setIsConfirmAcceptOpen(false);
+          }
+        }}
+        onClose={() => setIsConfirmAcceptOpen(false)}
+      />
 
       {/* Delete Confirmation */}
       <ConfirmDialog

@@ -443,15 +443,38 @@ export const AWAITING_CONNECTION = ['request_sent', 'pending', 'request_pending'
 
 /**
  * The prospect accepted the connection request (the rep saw it on LinkedIn and is recording it).
- * Only records the acceptance: it clears the "connection accepted" gate but does not move the sequence,
- * so the rep still completes the next step themselves. Safe to repeat.
+ * Records the acceptance, clears the "connection accepted" gate, and releases any held follow-up
+ * task (or advances past step 1 if the lead is still on the connection-request step). Safe to repeat.
  */
 export function planConnectionAccepted(lead: Doc, seq: Doc | null, openTasks: Doc[], ctx: PlanContext): Plan {
   if (lead.disposition === 'archived') throw new PlanError(409, 'LEAD_ARCHIVED', 'Archived leads cannot be updated.');
   const status = lead.connectionStatus || 'not_started';
   if (status === 'connected' || status === 'verified') throw new PlanError(409, 'ALREADY_ACCEPTED', 'Connection was already accepted.');
-  if (!AWAITING_CONNECTION.includes(status)) {
-    throw new PlanError(409, 'NOT_SENT', 'No connection request has been sent to this lead yet.');
+
+  if (seq && lead.sequenceId === seq.id && !INACTIVE_OUTREACH.includes(lead.outreachStatus)) {
+    const current = activeSteps(seq).find((st) => st.stepNumber === lead.currentStepNumber);
+    if (current?.actionType === 'connection_request') {
+      const advanced = planAdvance({ ...lead, connectionStatus: 'connected' }, seq, openTasks, ctx, { expectedStep: lead.currentStepNumber });
+      return {
+        ...advanced,
+        leadUpdate: {
+          ...advanced.leadUpdate,
+          connectionStatus: 'connected',
+          connectionSentAt: lead.connectionSentAt || ctx.now,
+          connectionAcceptedAt: ctx.now,
+          awaitingConnection: false,
+        },
+        newActivities: [
+          buildActivity(lead, {
+            type: 'connection_accepted',
+            title: 'LinkedIn Connection Accepted',
+            description: advanced.leadUpdate.nextFollowUpDate
+              ? `${leadName(lead)} accepted the connection request. Confirmed by ${ctx.actor.name}. Next step scheduled for ${advanced.leadUpdate.nextFollowUpDate}.`
+              : `${leadName(lead)} accepted the connection request. Confirmed by ${ctx.actor.name}.`,
+          }, ctx),
+        ],
+      };
+    }
   }
 
   // Release any step that was waiting for this acceptance. Its delay now counts from acceptance (today).
@@ -466,6 +489,7 @@ export function planConnectionAccepted(lead: Doc, seq: Doc | null, openTasks: Do
   return {
     leadUpdate: {
       connectionStatus: 'connected',
+      connectionSentAt: lead.connectionSentAt || ctx.now,
       connectionAcceptedAt: ctx.now,
       awaitingConnection: false,
       ...(live ? { nextFollowUpDate: live.data.dueDate, nextActionTitle: liveStep?.title || lead.nextActionTitle || null } : {}),

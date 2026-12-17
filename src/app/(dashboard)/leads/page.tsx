@@ -23,6 +23,7 @@ import {
   Sparkles,
   GitBranch,
   Send,
+  CheckCircle2,
 } from 'lucide-react';
 import { LinkedinIcon as Linkedin } from '@/components/common/LinkedinIcon';
 
@@ -56,6 +57,7 @@ export default function LeadsPage() {
     bulkAssign,
     bulkArchive,
     bulkMarkConnectionSent,
+    bulkMarkConnectionAccepted,
     bulkDelete,
     assignSequenceToLead,
     bulkAssignSequence,
@@ -172,6 +174,14 @@ export default function LeadsPage() {
   // Bulk selection
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkAssignMenuOpen, setBulkAssignMenuOpen] = useState(false);
+  const [bulkConfirm, setBulkConfirm] = useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    confirmVariant?: 'danger' | 'primary' | 'secondary';
+    action: () => Promise<unknown>;
+  } | null>(null);
+  const [isBulkConfirming, setIsBulkConfirming] = useState(false);
 
   const [copiedEmail, setCopiedEmail] = useState<string | null>(null);
 
@@ -208,7 +218,27 @@ export default function LeadsPage() {
         }
 
         // Connection Gate filter
-        if (connectionFilter !== 'all' && lead.connectionStatus !== connectionFilter) return false;
+        if (connectionFilter !== 'all') {
+          if (connectionFilter === 'not_started') {
+            if (lead.connectionStatus && lead.connectionStatus !== 'not_started' && lead.connectionStatus !== 'not_connected') {
+              return false;
+            }
+          } else if (connectionFilter === 'request_sent') {
+            if (
+              lead.connectionStatus !== 'request_sent' &&
+              lead.connectionStatus !== 'request_pending' &&
+              lead.connectionStatus !== 'pending'
+            ) {
+              return false;
+            }
+          } else if (connectionFilter === 'connected') {
+            if (lead.connectionStatus !== 'connected' && lead.connectionStatus !== 'verified') {
+              return false;
+            }
+          } else if (lead.connectionStatus !== connectionFilter) {
+            return false;
+          }
+        }
 
         // Date added filter (inclusive local calendar-day range)
         if (dateFrom || dateTo) {
@@ -399,7 +429,7 @@ export default function LeadsPage() {
         </span>
       );
     }
-    if (lead.connectionStatus === 'request_pending') {
+    if (lead.connectionStatus === 'request_pending' || lead.connectionStatus === 'pending') {
       return (
         <span className="inline-flex items-center gap-1 rounded bg-[#fef4e8] px-2 py-0.5 text-[10px] font-bold text-[#d49a19]">
           Pending
@@ -576,9 +606,9 @@ export default function LeadsPage() {
               className="rounded-md border border-[#cbd8eb] bg-white px-2.5 py-1.5 text-xs text-[#33475b] focus:outline-none"
             >
               <option value="all">All Connection States</option>
+              <option value="not_started">Not Started</option>
+              <option value="request_sent">Request Sent / Pending</option>
               <option value="connected">Connected</option>
-              <option value="request_sent">Request Sent</option>
-              <option value="request_pending">Pending</option>
               <option value="declined">Declined / Withdrawn</option>
             </select>
 
@@ -639,12 +669,12 @@ export default function LeadsPage() {
 
       {/* Bulk Action Bar */}
       {selectedIds.length > 0 && (
-        <div className="rounded-lg border border-[#0091ae]/30 bg-[#e7f7fa] px-4 py-2.5 flex items-center justify-between gap-3 text-xs animate-in fade-in duration-100">
+        <div className="rounded-lg border border-[#0091ae]/30 bg-[#e7f7fa] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs animate-in fade-in duration-100">
           <div className="flex items-center gap-2 font-bold text-[#007a8c]">
             <span>{selectedIds.length} lead{selectedIds.length > 1 ? 's' : ''} selected</span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {isAdmin && (
               <div className="relative">
                 <Button
@@ -664,9 +694,19 @@ export default function LeadsPage() {
                       <button
                         key={m.id}
                         onClick={() => {
-                          bulkAssign(selectedIds, m.id);
+                          const ids = [...selectedIds];
+                          const n = ids.length;
                           setBulkAssignMenuOpen(false);
-                          setSelectedIds([]);
+                          setBulkConfirm({
+                            title: 'Assign Lead Owner',
+                            description: `Assign ${n} selected lead${n > 1 ? 's' : ''} to ${m.name}? Open tasks will move to the new owner.`,
+                            confirmLabel: 'Assign Owner',
+                            confirmVariant: 'secondary',
+                            action: async () => {
+                              const res = await bulkAssign(ids, m.id);
+                              if (res) setSelectedIds([]);
+                            },
+                          });
                         }}
                         className="w-full text-left px-2 py-1.5 rounded hover:bg-[#f5f8fa] text-[#33475b] text-xs font-semibold"
                       >
@@ -682,17 +722,54 @@ export default function LeadsPage() {
             <Button
               size="sm"
               variant="outline"
-              onClick={async () => {
-                const n = selectedIds.length;
-                if (!confirm(`Mark ${n} lead${n > 1 ? 's' : ''} as connection request sent on LinkedIn?`)) return;
-                const res = await bulkMarkConnectionSent(selectedIds);
-                if (res) setSelectedIds([]);
+              onClick={() => {
+                setBulkAssignMenuOpen(false);
+                setBulkSequenceMenuOpen(false);
+                const ids = [...selectedIds];
+                const n = ids.length;
+                setBulkConfirm({
+                  title: 'Mark Connection Sent',
+                  description: `Are you sure you want to mark ${n} selected lead${n > 1 ? 's' : ''} as connection request sent on LinkedIn?`,
+                  confirmLabel: 'Mark Sent',
+                  confirmVariant: 'secondary',
+                  action: async () => {
+                    const res = await bulkMarkConnectionSent(ids);
+                    if (res) setSelectedIds([]);
+                  },
+                });
               }}
               className="h-7 text-xs bg-white text-[#33475b] gap-1 cursor-pointer"
               title="Record that you sent the LinkedIn connection request to these leads"
             >
               <Send className="h-3 w-3 text-[#0091ae]" />
               <span>Mark Connection Sent</span>
+            </Button>
+
+            {/* Bulk: record that the prospect accepted the LinkedIn connection request */}
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setBulkAssignMenuOpen(false);
+                setBulkSequenceMenuOpen(false);
+                const ids = [...selectedIds];
+                const n = ids.length;
+                setBulkConfirm({
+                  title: 'Confirm Connection Accepted',
+                  description: `Are you sure you want to mark ${n} selected lead${n > 1 ? 's' : ''} as connection accepted on LinkedIn? Once accepted, those leads can only be marked as Declined and cannot be moved back to Pending.`,
+                  confirmLabel: 'Mark Accepted',
+                  confirmVariant: 'secondary',
+                  action: async () => {
+                    const res = await bulkMarkConnectionAccepted(ids);
+                    if (res) setSelectedIds([]);
+                  },
+                });
+              }}
+              className="h-7 text-xs bg-white text-[#33475b] gap-1 cursor-pointer"
+              title="Record that these prospects accepted your LinkedIn connection request"
+            >
+              <CheckCircle2 className="h-3 w-3 text-emerald-600" />
+              <span>Mark Connection Accepted</span>
             </Button>
 
             {/* Bulk Enroll in Sequence */}
@@ -717,9 +794,19 @@ export default function LeadsPage() {
                     <button
                       key={s.id}
                       onClick={() => {
-                        bulkAssignSequence(selectedIds, s.id);
+                        const ids = [...selectedIds];
+                        const n = ids.length;
                         setBulkSequenceMenuOpen(false);
-                        setSelectedIds([]);
+                        setBulkConfirm({
+                          title: 'Enroll in Sequence',
+                          description: `Enroll ${n} selected lead${n > 1 ? 's' : ''} in "${s.name}"?`,
+                          confirmLabel: 'Enroll Leads',
+                          confirmVariant: 'secondary',
+                          action: async () => {
+                            const res = await bulkAssignSequence(ids, s.id);
+                            if (res) setSelectedIds([]);
+                          },
+                        });
                       }}
                       className="w-full text-left px-2 py-1.5 rounded hover:bg-[#f5f8fa] text-[#33475b] text-xs font-semibold truncate"
                     >
@@ -728,9 +815,19 @@ export default function LeadsPage() {
                   ))}
                   <button
                     onClick={() => {
-                      bulkAssignSequence(selectedIds, null);
+                      const ids = [...selectedIds];
+                      const n = ids.length;
                       setBulkSequenceMenuOpen(false);
-                      setSelectedIds([]);
+                      setBulkConfirm({
+                        title: 'Unenroll from Sequence',
+                        description: `Remove ${n} selected lead${n > 1 ? 's' : ''} from their current sequence?`,
+                        confirmLabel: 'Unenroll Leads',
+                        confirmVariant: 'danger',
+                        action: async () => {
+                          const res = await bulkAssignSequence(ids, null);
+                          if (res) setSelectedIds([]);
+                        },
+                      });
                     }}
                     className="w-full text-left px-2 py-1.5 rounded hover:bg-rose-50 text-rose-600 text-xs font-semibold border-t border-[#f0f4f8] mt-1"
                   >
@@ -767,10 +864,20 @@ export default function LeadsPage() {
               size="sm"
               variant="outline"
               onClick={() => {
-                if (confirm(`Delete ${selectedIds.length} leads? This cannot be undone.`)) {
-                  bulkDelete(selectedIds);
-                  setSelectedIds([]);
-                }
+                setBulkAssignMenuOpen(false);
+                setBulkSequenceMenuOpen(false);
+                const ids = [...selectedIds];
+                const n = ids.length;
+                setBulkConfirm({
+                  title: 'Delete Selected Leads',
+                  description: `Are you sure you want to permanently delete ${n} selected lead${n > 1 ? 's' : ''}? All associated sequence tasks and history will be removed. This cannot be undone.`,
+                  confirmLabel: 'Delete Leads',
+                  confirmVariant: 'danger',
+                  action: async () => {
+                    await bulkDelete(ids);
+                    setSelectedIds([]);
+                  },
+                });
               }}
               className="h-7 text-xs border-rose-200 text-rose-700 hover:bg-rose-50"
             >
@@ -1279,6 +1386,29 @@ export default function LeadsPage() {
         onClose={() => setBulkUploadOpen(false)}
         sequences={sequences}
         team={team}
+      />
+
+      {/* Bulk Action Confirmation Dialog */}
+      <ConfirmDialog
+        isOpen={!!bulkConfirm}
+        title={bulkConfirm?.title || ''}
+        description={bulkConfirm?.description || ''}
+        confirmLabel={bulkConfirm?.confirmLabel || 'Confirm'}
+        confirmVariant={bulkConfirm?.confirmVariant || 'secondary'}
+        isLoading={isBulkConfirming}
+        onConfirm={async () => {
+          if (!bulkConfirm) return;
+          setIsBulkConfirming(true);
+          try {
+            await bulkConfirm.action();
+          } finally {
+            setIsBulkConfirming(false);
+            setBulkConfirm(null);
+          }
+        }}
+        onClose={() => {
+          if (!isBulkConfirming) setBulkConfirm(null);
+        }}
       />
 
       {/* Delete Confirmation Dialog */}

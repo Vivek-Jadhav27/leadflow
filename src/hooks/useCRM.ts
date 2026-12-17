@@ -303,6 +303,12 @@ export function useCRM() {
     [bulkAction]
   );
 
+  const bulkMarkConnectionAccepted = useCallback(
+    (ids: string[]) =>
+      bulkAction({ action: 'connection_accepted', ids }, (n) => `${n} lead(s) marked as connection accepted`, 'Failed to mark connection accepted'),
+    [bulkAction]
+  );
+
   const bulkAssignSequence = useCallback(
     (ids: string[], sequenceId: string | null) =>
       bulkAction({ action: 'enroll', ids, sequenceId }, (n) => `${n} lead(s) updated`, 'Failed to assign sequence'),
@@ -493,6 +499,7 @@ export function useCRM() {
     markConnectionSent,
     bulkArchive,
     bulkMarkConnectionSent,
+    bulkMarkConnectionAccepted,
     bulkDelete,
     // Sequences
     saveSequence,
