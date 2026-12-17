@@ -32,6 +32,7 @@ import {
   Plus,
   Layers,
   HelpCircle,
+  CalendarDays,
 } from 'lucide-react';
 import { LinkedinIcon as Linkedin } from '@/components/common/LinkedinIcon';
 
@@ -41,6 +42,8 @@ import { ROUTES } from '@/constants/routes';
 import { Button } from '@/components/ui/button';
 import { AddLeadDrawer } from '@/components/leads/AddLeadDrawer';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
+import { EventPicker } from '@/components/events/EventPicker';
+import { EventFormModal } from '@/components/events/EventFormModal';
 import { formatDate, formatDateTime } from '@/utils/date';
 import { EnrichedData, ConnectionStatus, LeadOutcome, ActivityEvent, Sequence, SequenceStep } from '@/types/crm';
 import { toast } from 'sonner';
@@ -54,11 +57,12 @@ interface LeadDetailViewProps {
 
 export function LeadDetailView({ id, embedded = false, onClose }: LeadDetailViewProps) {
   const router = useRouter();
-  const { user, isAdmin } = useAuthContext();
+  const { user, isAdmin, canAccessEvents } = useAuthContext();
 
   const {
     leads,
     sequences,
+    events,
     settings,
     team,
     tasks,
@@ -498,6 +502,7 @@ export function LeadDetailView({ id, embedded = false, onClose }: LeadDetailView
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [isConfirmAcceptOpen, setIsConfirmAcceptOpen] = useState(false);
   const [isAcceptingConnection, setIsAcceptingConnection] = useState(false);
+  const [isCreateEventOpen, setIsCreateEventOpen] = useState(false);
   const [replyText, setReplyText] = useState('');
   const [copiedText, setCopiedText] = useState<string | null>(null);
   const [selectedSeqToAssign, setSelectedSeqToAssign] = useState<string>('');
@@ -884,6 +889,23 @@ export function LeadDetailView({ id, embedded = false, onClose }: LeadDetailView
                     {lead.outcome}
                   </span>
                 )}
+
+                {/* Event Badge */}
+                {lead.eventId && (
+                  <Link
+                    href={
+                      canAccessEvents
+                        ? ROUTES.EVENT_DETAIL(lead.eventId)
+                        : `${ROUTES.LEADS}?eventId=${encodeURIComponent(lead.eventId)}`
+                    }
+                    className="inline-flex items-center gap-1 rounded bg-[#fff5f2] px-2.5 py-0.5 text-xs font-semibold text-[#d95838] border border-[#ffd8cd] hover:bg-[#ffe8e1]"
+                  >
+                    <CalendarDays className="h-3 w-3" />
+                    <span>
+                      {events.find((ev) => ev.id === lead.eventId)?.name || lead.eventName || 'Event'}
+                    </span>
+                  </Link>
+                )}
               </div>
 
               <p className="text-xs text-slate-600 flex items-center gap-2">
@@ -1133,6 +1155,34 @@ export function LeadDetailView({ id, embedded = false, onClose }: LeadDetailView
                 </button>
               ))}
             </div>
+          </div>
+
+          {/* Event Association Card */}
+          <div className="rounded-lg border border-[#dfe3eb] bg-white p-4 shadow-xs space-y-2.5">
+            <div className="flex items-center justify-between pb-2 border-b border-[#dfe3eb]">
+              <h3 className="font-bold text-[#33475b] uppercase tracking-wider text-[11px]">
+                Event Source
+              </h3>
+              {lead.eventId && canAccessEvents && (
+                <Link
+                  href={ROUTES.EVENT_DETAIL(lead.eventId)}
+                  className="text-[10px] font-semibold text-[#ff7a59] hover:underline flex items-center gap-1"
+                >
+                  <span>View Event Leads</span>
+                  <ExternalLink className="h-2.5 w-2.5" />
+                </Link>
+              )}
+            </div>
+            <EventPicker
+              events={events}
+              mode="select"
+              value={lead.eventId || ''}
+              onChange={(nextEventId) => {
+                void updateLead(lead.id, { eventId: nextEventId || null });
+              }}
+              onCreateNew={canAccessEvents ? () => setIsCreateEventOpen(true) : undefined}
+              buttonClassName="w-full py-1.5"
+            />
           </div>
 
           {/* SDR & Account Info (Visible ONLY to Admin) */}
@@ -2025,6 +2075,14 @@ export function LeadDetailView({ id, embedded = false, onClose }: LeadDetailView
           }
         }}
         onClose={() => setIsDeleteOpen(false)}
+      />
+
+      <EventFormModal
+        isOpen={isCreateEventOpen}
+        onClose={() => setIsCreateEventOpen(false)}
+        onSaved={(ev) => {
+          void updateLead(lead.id, { eventId: ev.id });
+        }}
       />
     </div>
   );

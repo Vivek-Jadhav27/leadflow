@@ -31,6 +31,7 @@ export async function GET(req: NextRequest) {
       email,
       name: profile?.name || profile?.email?.split('@')[0] || 'User',
       role,
+      canAccessEvents: role === 'admin' || Boolean(context.memberRecord?.canAccessEvents),
       status: profile?.status || 'active',
       currentWorkspaceId: workspaceId,
       currentWorkspace,

@@ -3,20 +3,23 @@
 import React, { useState } from 'react';
 import { X, AlertCircle, Sparkles, Globe } from 'lucide-react';
 import { LinkedinIcon as Linkedin } from '@/components/common/LinkedinIcon';
-import { Lead } from '@/types/crm';
+import { Lead, CrmEvent } from '@/types/crm';
 import { useCRM } from '@/hooks/useCRM';
 import { useAuthContext } from '@/context/AuthProvider';
 import { Button } from '@/components/ui/button';
+import { EventPicker } from '@/components/events/EventPicker';
+import { EventFormModal } from '@/components/events/EventFormModal';
 
 interface AddLeadDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   leadToEdit?: Lead | null;
+  defaultEventId?: string | null;
 }
 
-export function AddLeadDrawer({ isOpen, onClose, leadToEdit }: AddLeadDrawerProps) {
-  const { leads, sequences, team, createLead, updateLead, bulkAssign, assignSequenceToLead } = useCRM();
-  const { user, isAdmin, currentWorkspace } = useAuthContext();
+export function AddLeadDrawer({ isOpen, onClose, leadToEdit, defaultEventId }: AddLeadDrawerProps) {
+  const { leads, sequences, events, team, createLead, updateLead, bulkAssign, assignSequenceToLead } = useCRM();
+  const { user, isAdmin, canAccessEvents, currentWorkspace } = useAuthContext();
 
   const currentWorkspaceId = currentWorkspace?.workspaceId || user?.workspaceId || null;
   const isIndividualRep = !isAdmin && !!user;
@@ -35,6 +38,8 @@ export function AddLeadDrawer({ isOpen, onClose, leadToEdit }: AddLeadDrawerProp
   const [jobTitle, setJobTitle] = useState(leadToEdit?.jobTitle || '');
   const [linkedinUrl, setLinkedinUrl] = useState(leadToEdit?.linkedinUrl || '');
   const [sequenceId, setSequenceId] = useState(leadToEdit?.sequenceId || '');
+  const [eventId, setEventId] = useState(leadToEdit?.eventId || defaultEventId || '');
+  const [isCreateEventOpen, setIsCreateEventOpen] = useState(false);
   const [assignedToId, setAssignedToId] = useState(leadToEdit?.assignedToId || (isIndividualRep ? currentRepId : ''));
 
   // Errors & Duplicate warning
@@ -60,8 +65,9 @@ export function AddLeadDrawer({ isOpen, onClose, leadToEdit }: AddLeadDrawerProp
     });
   }, [team]);
 
-  // Sync state if leadToEdit changes
+  // Sync state if leadToEdit changes (only on drawer open / lead switch, not on background store updates)
   React.useEffect(() => {
+    if (!isOpen) return;
     if (leadToEdit) {
       setFirstName(leadToEdit.firstName);
       setLastName(leadToEdit.lastName);
@@ -69,6 +75,7 @@ export function AddLeadDrawer({ isOpen, onClose, leadToEdit }: AddLeadDrawerProp
       setJobTitle(leadToEdit.jobTitle);
       setLinkedinUrl(leadToEdit.linkedinUrl);
       setSequenceId(leadToEdit.sequenceId || '');
+      setEventId(leadToEdit.eventId || '');
       setAssignedToId(leadToEdit.assignedToId || '');
     } else {
       setFirstName('');
@@ -76,12 +83,15 @@ export function AddLeadDrawer({ isOpen, onClose, leadToEdit }: AddLeadDrawerProp
       setCompany('');
       setJobTitle('');
       setLinkedinUrl('');
-      setSequenceId('');
+      const initialEvent = defaultEventId ? events.find((ev) => ev.id === defaultEventId) : null;
+      setEventId(defaultEventId || '');
+      setSequenceId(initialEvent?.defaultSequenceId || '');
       setAssignedToId(isIndividualRep ? currentRepId : '');
     }
     setErrors({});
     setDuplicateWarning(null);
-  }, [leadToEdit, isOpen, isIndividualRep, currentRepId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [leadToEdit, isOpen, isIndividualRep, currentRepId, defaultEventId]);
 
   if (!isOpen) return null;
 
@@ -132,6 +142,7 @@ export function AddLeadDrawer({ isOpen, onClose, leadToEdit }: AddLeadDrawerProp
         company: company.trim(),
         jobTitle: jobTitle.trim(),
         linkedinUrl: linkedinUrl.trim(),
+        eventId: eventId || null,
       });
       if (!updated) return;
 
@@ -151,6 +162,7 @@ export function AddLeadDrawer({ isOpen, onClose, leadToEdit }: AddLeadDrawerProp
         jobTitle: jobTitle.trim(),
         linkedinUrl: linkedinUrl.trim(),
         sequenceId: sequenceId || null,
+        eventId: eventId || null,
         ...(isAdmin && ownerId ? { assignedToId: ownerId } : {}),
       });
       if (!created) return;
@@ -340,6 +352,30 @@ export function AddLeadDrawer({ isOpen, onClose, leadToEdit }: AddLeadDrawerProp
                 {errors.linkedinUrl && <p className="text-[10px] text-rose-500">{errors.linkedinUrl}</p>}
               </div>
 
+              {/* Event Tag / Source */}
+              <div className="space-y-1">
+                <label className="font-bold text-[#33475b] flex items-center justify-between">
+                  <span>Event</span>
+                  <span className="text-[10px] text-[#7c98b6] font-normal">Optional</span>
+                </label>
+                <EventPicker
+                  events={events}
+                  mode="select"
+                  value={eventId}
+                  onChange={(nextEventId) => {
+                    setEventId(nextEventId);
+                    if (!leadToEdit && nextEventId && !sequenceId) {
+                      const ev = events.find((item) => item.id === nextEventId);
+                      if (ev?.defaultSequenceId) {
+                        setSequenceId(ev.defaultSequenceId);
+                      }
+                    }
+                  }}
+                  onCreateNew={canAccessEvents ? () => setIsCreateEventOpen(true) : undefined}
+                  buttonClassName="w-full py-1.5"
+                />
+              </div>
+
               {/* Outreach Sequence Selector */}
               <div className="space-y-1">
                 <label className="font-bold text-[#33475b] flex items-center justify-between">
@@ -426,6 +462,17 @@ export function AddLeadDrawer({ isOpen, onClose, leadToEdit }: AddLeadDrawerProp
           )}
         </div>
       </div>
+
+      <EventFormModal
+        isOpen={isCreateEventOpen}
+        onClose={() => setIsCreateEventOpen(false)}
+        onSaved={(ev: CrmEvent) => {
+          setEventId(ev.id);
+          if (!leadToEdit && ev.defaultSequenceId && !sequenceId) {
+            setSequenceId(ev.defaultSequenceId);
+          }
+        }}
+      />
     </div>
   );
 }

@@ -32,6 +32,7 @@ export interface WorkspaceMember {
   workspaceId?: string;
   role: UserRole;
   status: MembershipStatus;
+  canAccessEvents?: boolean;
   joinedAt: string;
   invitedBy?: string;
   user?: {

@@ -6,7 +6,7 @@
 import { FieldValue } from 'firebase-admin/firestore';
 import type { Transaction } from 'firebase-admin/firestore';
 import { adminDb } from '@/lib/firebaseAdmin';
-import { canAccessLead, editorStamp, resolveAssignee, sanitizeSteps } from '@/lib/leadValidation';
+import { canAccessLead, editorStamp, resolveAssignee, resolveEvent, sanitizeSteps } from '@/lib/leadValidation';
 import {
   Actor,
   Doc,
@@ -268,6 +268,44 @@ export function archiveLeads(actor: Actor, leadIds: string[], archived: boolean)
 
 export function enrollLeads(actor: Actor, leadIds: string[], sequenceId: string | null) {
   return runMany(actor, leadIds, (id) => enrollLead(actor, id, sequenceId));
+}
+
+/** Assigns (or clears when eventId is null) an Event on one or more leads in the workspace. */
+export async function assignEventToLeads(
+  actor: Actor,
+  leadIds: string[],
+  eventId: string | null
+): Promise<EngineResult> {
+  let event: { id: string; name: string } | null = null;
+  if (eventId) {
+    const resolved = await resolveEvent(actor.workspaceId, eventId);
+    if (!resolved) throw new PlanError(404, 'EVENT_NOT_FOUND', 'Event not found.');
+    event = { id: resolved.id, name: resolved.name };
+  }
+  return runMany(actor, leadIds, (id) =>
+    runLeadTransition(actor, id, async ({ lead, ctx }) => ({
+      leadUpdate: {
+        eventId: event ? event.id : null,
+        eventName: event ? event.name : null,
+        updatedAt: ctx.now,
+      },
+      taskUpdates: [],
+      newTasks: [],
+      newActivities: [
+        buildActivity(
+          lead,
+          {
+            type: 'event_assigned',
+            title: event ? `Added to Event: ${event.name}` : 'Removed from Event',
+            description: event
+              ? `Lead tagged to event "${event.name}" by ${actor.name}.`
+              : `Event tag cleared from lead by ${actor.name}.`,
+          },
+          ctx
+        ),
+      ],
+    }))
+  );
 }
 
 /** Runs one transaction per lead so a single bad lead never blocks the rest; reports per-lead errors. */

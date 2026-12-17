@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Search, Users, GitBranch, CheckSquare, X, ArrowRight } from 'lucide-react';
+import { Search, Users, GitBranch, CheckSquare, X, ArrowRight, CalendarDays } from 'lucide-react';
 import { useCRM } from '@/hooks/useCRM';
 import { useAuthContext } from '@/context/AuthProvider';
 import { ROUTES } from '@/constants/routes';
@@ -15,8 +15,8 @@ interface GlobalSearchModalProps {
 
 export function GlobalSearchModal({ isOpen, onClose }: GlobalSearchModalProps) {
   const [query, setQuery] = useState('');
-  const { leads, sequences, tasks } = useCRM();
-  const { user, isAdmin } = useAuthContext();
+  const { leads, sequences, events, tasks } = useCRM();
+  const { user, isAdmin, canAccessEvents } = useAuthContext();
   const router = useRouter();
 
   useEffect(() => {
@@ -53,11 +53,24 @@ export function GlobalSearchModal({ isOpen, onClose }: GlobalSearchModalProps) {
             `${l.firstName} ${l.lastName}`.toLowerCase().includes(q) ||
             l.company.toLowerCase().includes(q) ||
             (l.email ? l.email.toLowerCase().includes(q) : false) ||
-            l.jobTitle.toLowerCase().includes(q)
+            l.jobTitle.toLowerCase().includes(q) ||
+            (l.eventName ? l.eventName.toLowerCase().includes(q) : false)
           );
         })
         .slice(0, 5)
     : [];
+
+  const matchingEvents =
+    q && canAccessEvents
+      ? events
+          .filter(
+            (ev) =>
+              ev.name.toLowerCase().includes(q) ||
+              (ev.location || '').toLowerCase().includes(q) ||
+              (ev.description || '').toLowerCase().includes(q)
+          )
+          .slice(0, 4)
+      : [];
 
   const matchingSequences = q
     ? sequences.filter((s) => s.name.toLowerCase().includes(q) || s.description.toLowerCase().includes(q)).slice(0, 3)
@@ -67,7 +80,11 @@ export function GlobalSearchModal({ isOpen, onClose }: GlobalSearchModalProps) {
     ? tasks.filter((t) => t.title.toLowerCase().includes(q) || t.leadName.toLowerCase().includes(q)).slice(0, 3)
     : [];
 
-  const hasResults = matchingLeads.length > 0 || matchingSequences.length > 0 || matchingTasks.length > 0;
+  const hasResults =
+    matchingLeads.length > 0 ||
+    matchingEvents.length > 0 ||
+    matchingSequences.length > 0 ||
+    matchingTasks.length > 0;
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 px-4 bg-slate-900/40 backdrop-blur-xs">
@@ -125,6 +142,39 @@ export function GlobalSearchModal({ isOpen, onClose }: GlobalSearchModalProps) {
                           </p>
                           <p className="text-[11px] text-slate-500 truncate">
                             {lead.jobTitle} at <span className="font-medium text-slate-700 dark:text-slate-300">{lead.company}</span>
+                          </p>
+                        </div>
+                        <ArrowRight className="h-3.5 w-3.5 text-slate-400 shrink-0 ml-2" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {matchingEvents.length > 0 && (
+                <div>
+                  <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                    <CalendarDays className="h-3 w-3" />
+                    <span>Events ({matchingEvents.length})</span>
+                  </div>
+                  <div className="space-y-1 mt-1">
+                    {matchingEvents.map((ev) => (
+                      <button
+                        key={ev.id}
+                        onClick={() => {
+                          onClose();
+                          router.push(ROUTES.EVENT_DETAIL(ev.id));
+                        }}
+                        className="w-full flex items-center justify-between rounded-md px-3 py-2 text-left hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                            {ev.name}
+                          </p>
+                          <p className="text-[11px] text-slate-500 truncate">
+                            {[ev.eventDate, ev.location, ev.defaultSequenceName ? `Seq: ${ev.defaultSequenceName}` : null]
+                              .filter(Boolean)
+                              .join(' · ') || 'Event'}
                           </p>
                         </div>
                         <ArrowRight className="h-3.5 w-3.5 text-slate-400 shrink-0 ml-2" />

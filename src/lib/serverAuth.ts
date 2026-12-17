@@ -204,3 +204,17 @@ export async function requireWorkspaceAdmin(
   }
   return result;
 }
+
+/** Requires workspace admin OR explicit Events tab permission on the member record. */
+export async function requireWorkspaceEventsAccess(
+  req: NextRequest,
+  headers?: Record<string, string>
+): ReturnType<typeof requireWorkspaceMember> {
+  const result = await requireWorkspaceMember(req, headers);
+  if (result.response) return result;
+  const { role, memberRecord } = result.context;
+  if (role !== 'admin' && !memberRecord?.canAccessEvents) {
+    return { response: forbiddenResponse('Forbidden: Events access required.', headers) };
+  }
+  return result;
+}

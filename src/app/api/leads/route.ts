@@ -15,6 +15,7 @@ import {
   cleanObject,
   normalizeLinkedinUrl,
   resolveAssignee,
+  resolveEvent,
   sanitizeLeadUpdate,
   str,
 } from '@/lib/leadValidation';
@@ -195,6 +196,18 @@ export async function POST(req: NextRequest) {
       seqDoc = { id: seqSnap.id, ...seq };
     }
 
+    let eventId: string | null = existing?.eventId || null;
+    let eventName: string | null = existing?.eventName || null;
+    if (body.eventId) {
+      const resolvedEvent = await resolveEvent(workspaceId, String(body.eventId));
+      if (!resolvedEvent) return json({ error: 'Unknown event.' }, 400);
+      eventId = resolvedEvent.id;
+      eventName = resolvedEvent.name;
+    } else if (body.eventId === null) {
+      eventId = null;
+      eventName = null;
+    }
+
     const connectionNote = str(body.connectionNote, 1000) || existing?.connectionNote || null;
     const isConnSent = Boolean(body.isConnectionSent) || body.connectionStatus === 'request_sent' || Boolean(connectionNote);
     const requestedConn = CONNECTION_STATUSES.includes(body.connectionStatus) ? body.connectionStatus : null;
@@ -235,6 +248,8 @@ export async function POST(req: NextRequest) {
       sequenceId,
       sequenceName: isCustomSeq ? `Custom Sequence: ${firstName} ${lastName}`.trim() : sequenceName,
       sequenceMode: isCustomSeq ? 'custom' : existing?.sequenceMode || (sequenceId ? 'approved' : null),
+      eventId,
+      eventName,
       connectionNote,
       currentStepNumber,
       totalSteps: Number.isInteger(body.totalSteps) && body.totalSteps > 0 ? Math.min(body.totalSteps, 50) : existing?.totalSteps || 4,
@@ -446,6 +461,17 @@ export async function PATCH(req: NextRequest) {
       }
       if ('nextFollowUpDate' in result.updates && result.updates.nextFollowUpDate !== null && !isDateString(result.updates.nextFollowUpDate)) {
         return json({ error: 'nextFollowUpDate must be YYYY-MM-DD or null.' }, 400);
+      }
+      if ('eventId' in result.updates) {
+        if (result.updates.eventId) {
+          const resolvedEvent = await resolveEvent(workspaceId, String(result.updates.eventId));
+          if (!resolvedEvent) return json({ error: 'Unknown event.' }, 400);
+          result.updates.eventId = resolvedEvent.id;
+          result.updates.eventName = resolvedEvent.name;
+        } else {
+          result.updates.eventId = null;
+          result.updates.eventName = null;
+        }
       }
 
       const updates: Record<string, unknown> = { ...result.updates, updatedAt: now };

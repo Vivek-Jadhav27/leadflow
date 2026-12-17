@@ -86,6 +86,8 @@ export interface Lead {
   connectionNote?: string | null;
   sequenceMode?: 'approved' | 'custom' | null;
   customSteps?: SequenceStep[] | null;
+  eventId?: string | null;
+  eventName?: string | null;
   notes?: string | null;
   activityHistory?: ActivityEvent[];
   enrichedData?: EnrichedData;
@@ -227,4 +229,23 @@ export interface WorkspaceSettings {
   stopSequenceOnReply: boolean;
   dailyLinkedInConnectLimit: number;
   dailyLinkedInMessageLimit: number;
+}
+
+export interface CrmEvent {
+  id: string;
+  name: string;
+  eventDate?: string | null; // YYYY-MM-DD
+  location?: string | null;
+  description?: string | null;
+  defaultSequenceId?: string | null;
+  defaultSequenceName?: string | null;
+  status: 'active' | 'completed' | 'archived';
+  workspaceId?: string | null;
+  createdBy?: string | null;
+  createdByUid?: string | null;
+  updatedBy?: string | null;
+  updatedByUid?: string | null;
+  updatedByName?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
 }

@@ -18,6 +18,7 @@ import {
   ChevronRight,
   Send,
   XCircle,
+  CalendarDays,
 } from 'lucide-react';
 import { useAuthContext } from '@/context/AuthProvider';
 import { InviteMemberModal } from '@/components/team/InviteMemberModal';
@@ -30,6 +31,7 @@ interface MemberItem {
   uid: string;
   role: 'admin' | 'sdr' | 'ae';
   status: 'active' | 'suspended' | 'removed';
+  canAccessEvents?: boolean;
   joinedAt: string;
   isOwner: boolean;
   user: {
@@ -105,8 +107,11 @@ export default function WorkspaceTeamPage() {
     loadTeamData();
   }, [loadTeamData]);
 
-  // Handle member actions (suspend, activate, remove)
-  const handleMemberAction = async (targetUid: string, action: 'suspend' | 'activate' | 'remove') => {
+  // Handle member actions (suspend, activate, remove, grant/revoke events access)
+  const handleMemberAction = async (
+    targetUid: string,
+    action: 'suspend' | 'activate' | 'remove' | 'grant_events' | 'revoke_events'
+  ) => {
     setActionLoading(targetUid);
     setErrorMsg('');
     setSuccessMsg('');
@@ -332,6 +337,7 @@ export default function WorkspaceTeamPage() {
                     <th className="px-5 py-3">Member</th>
                     <th className="px-4 py-3">Role</th>
                     <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3">Events Tab</th>
                     <th className="px-4 py-3">Joined</th>
                     <th className="px-5 py-3 text-right">Actions</th>
                   </tr>
@@ -389,6 +395,39 @@ export default function WorkspaceTeamPage() {
                         >
                           {m.status}
                         </span>
+                      </td>
+
+                      <td className="px-4 py-3.5">
+                        {m.role === 'admin' || m.isOwner ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-[#fff5f2] text-[#ff7a59] border border-[#ffd8cd]">
+                            <CalendarDays className="h-3 w-3" />
+                            <span>Always On</span>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={actionLoading === m.uid || m.status !== 'active'}
+                            onClick={() =>
+                              handleMemberAction(
+                                m.uid,
+                                m.canAccessEvents ? 'revoke_events' : 'grant_events'
+                              )
+                            }
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] font-semibold border transition-colors cursor-pointer disabled:opacity-50 ${
+                              m.canAccessEvents
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                                : 'bg-[#f8fafc] text-[#516f90] border-[#cbd8eb] hover:bg-[#edf1f5]'
+                            }`}
+                            title={
+                              m.canAccessEvents
+                                ? 'Click to revoke Events tab access'
+                                : 'Click to grant Events tab access'
+                            }
+                          >
+                            <CalendarDays className="h-3 w-3" />
+                            <span>{m.canAccessEvents ? 'Allowed' : 'No Access'}</span>
+                          </button>
+                        )}
                       </td>
 
                       <td className="px-4 py-3.5 text-[11px] text-[#516f90]">

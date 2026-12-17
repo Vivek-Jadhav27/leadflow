@@ -6,7 +6,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { adminDb } from '@/lib/firebaseAdmin';
 import { requireWorkspaceMember } from '@/lib/serverAuth';
 import { buildCreationExtras, getContext } from '@/lib/crmEngine';
-import { cleanObject, normalizeLinkedinUrl, resolveAssignee, str } from '@/lib/leadValidation';
+import { cleanObject, normalizeLinkedinUrl, resolveAssignee, resolveEvent, str } from '@/lib/leadValidation';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -63,6 +63,15 @@ export async function POST(req: NextRequest) {
       sequenceName = seq.name || null;
     }
 
+    let eventId: string | null = null;
+    let eventName: string | null = null;
+    if (body.defaultEventId) {
+      const resolvedEvent = await resolveEvent(workspaceId, String(body.defaultEventId));
+      if (!resolvedEvent) return json({ error: 'Unknown event.' }, 400);
+      eventId = resolvedEvent.id;
+      eventName = resolvedEvent.name;
+    }
+
     const now = new Date().toISOString();
     const rejected: { row: number; reason: string }[] = [];
     const seenUrls = new Set<string>();
@@ -101,6 +110,8 @@ export async function POST(req: NextRequest) {
         channel: 'linkedin' as const,
         sequenceId,
         sequenceName,
+        eventId,
+        eventName,
         currentStepNumber: sequenceId ? 1 : 0,
         totalSteps: 4,
         connectionStatus: 'not_started',

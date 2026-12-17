@@ -9,6 +9,7 @@ export interface MeApiResponse {
   email: string;
   name: string;
   role: UserRole;
+  canAccessEvents?: boolean;
   status: 'active' | 'disabled';
   currentWorkspaceId: string | null;
   currentWorkspace: Workspace | null;
@@ -64,6 +65,7 @@ export class AuthService {
       photoURL: firebaseUser.photoURL,
       role,
       title: role === 'admin' ? 'Workspace Owner' : (role === 'ae' ? 'Account Executive' : 'Outbound SDR'),
+      canAccessEvents: role === 'admin' || Boolean(backendContext?.canAccessEvents),
       emailVerified: firebaseUser.emailVerified,
       workspaceId,
       companyName,

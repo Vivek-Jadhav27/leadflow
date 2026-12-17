@@ -15,6 +15,8 @@ export const ROUTES = {
   NEW_LEAD: '/leads?new=true',
   LEAD_DETAIL: (id: string) => `/leads/${id}`,
   EDIT_LEAD: (id: string) => `/leads/${id}?edit=true`,
+  EVENTS: '/events',
+  EVENT_DETAIL: (id: string) => `/events/${id}`,
   SEQUENCES: '/sequences',
   SEQUENCE_DETAIL: (id: string) => `/sequences/${id}`,
   SEQUENCE_WORKFLOW: (id: string) => `/sequences/${id}?tab=workflow`,

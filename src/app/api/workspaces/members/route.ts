@@ -68,6 +68,7 @@ export async function GET(req: NextRequest) {
         uid: doc.id,
         role: data.role || 'sdr',
         status: data.status || 'active',
+        canAccessEvents: data.role === 'admin' || Boolean(data.canAccessEvents),
         joinedAt: data.joinedAt || '',
         isOwner: doc.id === ownerId,
         user: {
@@ -118,10 +119,11 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { targetUid, action } = body as {
       targetUid: string;
-      action: 'suspend' | 'activate' | 'remove';
+      action: 'suspend' | 'activate' | 'remove' | 'grant_events' | 'revoke_events';
     };
 
-    if (!targetUid || !action || !['suspend', 'activate', 'remove'].includes(action)) {
+    const VALID_ACTIONS = ['suspend', 'activate', 'remove', 'grant_events', 'revoke_events'];
+    if (!targetUid || !action || !VALID_ACTIONS.includes(action)) {
       return NextResponse.json({ error: 'Valid targetUid and action are required.' }, { status: 400 });
     }
 
@@ -157,6 +159,35 @@ export async function POST(req: NextRequest) {
     }
 
     const now = new Date().toISOString();
+
+    if (action === 'grant_events' || action === 'revoke_events') {
+      const canAccessEvents = action === 'grant_events';
+      await memberRef.update({
+        canAccessEvents,
+        updatedAt: now,
+        updatedBy: callerUid,
+      });
+      invalidateAuthCache(targetUid);
+
+      await adminDb.collection('auditLogs').add({
+        action: `MEMBER_${action.toUpperCase()}`,
+        performedBy: callerUid,
+        workspaceId,
+        targetId: targetUid,
+        timestamp: now,
+        details: { canAccessEvents },
+      });
+
+      return NextResponse.json({
+        success: true,
+        targetUid,
+        canAccessEvents,
+        message: canAccessEvents
+          ? 'Events tab access granted to team member.'
+          : 'Events tab access revoked from team member.',
+      });
+    }
+
     let newStatus: 'active' | 'suspended' | 'removed' = 'active';
 
     if (action === 'suspend') {

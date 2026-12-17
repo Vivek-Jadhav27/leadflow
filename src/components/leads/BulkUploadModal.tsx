@@ -20,7 +20,9 @@ import {
 import { Button } from '@/components/ui/button';
 import { useCRM } from '@/hooks/useCRM';
 import { useAuthContext } from '@/context/AuthProvider';
-import { Sequence, TeamMember } from '@/types/crm';
+import { CrmEvent, Sequence, TeamMember } from '@/types/crm';
+import { EventPicker } from '@/components/events/EventPicker';
+import { EventFormModal } from '@/components/events/EventFormModal';
 import { toast } from 'sonner';
 
 interface BulkUploadModalProps {
@@ -28,6 +30,7 @@ interface BulkUploadModalProps {
   onClose: () => void;
   sequences: Sequence[];
   team: TeamMember[];
+  defaultEventId?: string | null;
 }
 
 export interface ParsedLeadRow {
@@ -67,9 +70,9 @@ function suggestMapping(headers: string[]): Record<FieldKey, number> {
   return m;
 }
 
-export function BulkUploadModal({ isOpen, onClose, sequences, team }: BulkUploadModalProps) {
-  const { bulkCreateLeads } = useCRM();
-  const { user, isAdmin, currentWorkspace } = useAuthContext();
+export function BulkUploadModal({ isOpen, onClose, sequences, team, defaultEventId }: BulkUploadModalProps) {
+  const { bulkCreateLeads, events } = useCRM();
+  const { user, isAdmin, canAccessEvents, currentWorkspace } = useAuthContext();
 
   const currentWorkspaceId = currentWorkspace?.workspaceId || user?.workspaceId || null;
   const isSdr = !isAdmin && !!user;
@@ -85,7 +88,21 @@ export function BulkUploadModal({ isOpen, onClose, sequences, team }: BulkUpload
   // Parsed data
   const [allRows, setAllRows] = useState<ParsedLeadRow[]>([]);
   const [selectedSequenceId, setSelectedSequenceId] = useState<string>('');
+  const [selectedEventId, setSelectedEventId] = useState<string>(defaultEventId || '');
+  const [isCreateEventOpen, setIsCreateEventOpen] = useState(false);
   const [selectedAssigneeId, setSelectedAssigneeId] = useState<string>('');
+
+  React.useEffect(() => {
+    if (!isOpen) return;
+    if (defaultEventId) {
+      setSelectedEventId(defaultEventId);
+      const ev = events.find((e) => e.id === defaultEventId);
+      if (ev?.defaultSequenceId) {
+        setSelectedSequenceId(ev.defaultSequenceId);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, defaultEventId]);
 
   // Pending (unapproved) edits for flagged rows, keyed by row id
   const [drafts, setDrafts] = useState<Record<string, Partial<Record<FieldKey, string>>>>({});
@@ -356,6 +373,7 @@ export function BulkUploadModal({ isOpen, onClose, sequences, team }: BulkUpload
 
       await bulkCreateLeads(leadsPayload, {
         defaultSequenceId: selectedSequenceId || undefined,
+        defaultEventId: selectedEventId || undefined,
         defaultAssignedToId: finalAssigneeId || undefined,
         defaultAssignedToName: finalAssigneeName || undefined,
       });
@@ -739,8 +757,30 @@ export function BulkUploadModal({ isOpen, onClose, sequences, team }: BulkUpload
                 </div>
               )}
 
-              {/* Optional Sequence & Assignment Options */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-[#dfe3eb]">
+              {/* Optional Event, Sequence & Assignment Options */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-[#dfe3eb]">
+                <div>
+                  <label className="block text-xs font-bold text-[#33475b] mb-1">
+                    Assign to Event (Optional)
+                  </label>
+                  <EventPicker
+                    events={events}
+                    mode="select"
+                    value={selectedEventId}
+                    onChange={(nextEventId) => {
+                      setSelectedEventId(nextEventId);
+                      if (nextEventId && !selectedSequenceId) {
+                        const ev = events.find((item) => item.id === nextEventId);
+                        if (ev?.defaultSequenceId) {
+                          setSelectedSequenceId(ev.defaultSequenceId);
+                        }
+                      }
+                    }}
+                    onCreateNew={canAccessEvents ? () => setIsCreateEventOpen(true) : undefined}
+                    buttonClassName="w-full py-1.5"
+                  />
+                </div>
+
                 <div>
                   <label className="block text-xs font-bold text-[#33475b] mb-1">
                     Assign Sequence (Optional)
@@ -843,6 +883,17 @@ export function BulkUploadModal({ isOpen, onClose, sequences, team }: BulkUpload
           </div>
         </div>
       </div>
+
+      <EventFormModal
+        isOpen={isCreateEventOpen}
+        onClose={() => setIsCreateEventOpen(false)}
+        onSaved={(ev: CrmEvent) => {
+          setSelectedEventId(ev.id);
+          if (ev.defaultSequenceId && !selectedSequenceId) {
+            setSelectedSequenceId(ev.defaultSequenceId);
+          }
+        }}
+      />
     </div>
   );
 }

@@ -3,7 +3,7 @@ export const dynamic = 'force-dynamic';
 
 import { NextRequest } from 'next/server';
 import { requireWorkspaceMember } from '@/lib/serverAuth';
-import { archiveLeads, assignLeads, enrollLeads, markConnectionAcceptedBulk, markConnectionSentBulk } from '@/lib/crmEngine';
+import { archiveLeads, assignEventToLeads, assignLeads, enrollLeads, markConnectionAcceptedBulk, markConnectionSentBulk } from '@/lib/crmEngine';
 import { PlanError } from '@/lib/crmPlanner';
 import { actorFrom, readJson, requireString, respond } from '@/lib/crmHttp';
 
@@ -12,6 +12,7 @@ const MAX_IDS = 100;
 /**
  *   assign   { ids, memberId }       admin only
  *   enroll   { ids, sequenceId|null }
+ *   assign_event { ids, eventId|null }
  *   archive  { ids, archived? }
  *   connection_sent { ids }          record that the connection request was sent
  *   connection_accepted { ids }      record that the prospect accepted
@@ -33,6 +34,8 @@ export async function POST(req: NextRequest) {
         return assignLeads(actor, ids, requireString(body.memberId, 'memberId'));
       case 'enroll':
         return enrollLeads(actor, ids, body.sequenceId ? requireString(body.sequenceId, 'sequenceId') : null);
+      case 'assign_event':
+        return assignEventToLeads(actor, ids, body.eventId ? requireString(body.eventId, 'eventId') : null);
       case 'connection_accepted':
         return markConnectionAcceptedBulk(actor, ids);
       case 'connection_sent':

@@ -7,6 +7,7 @@ export interface AuthUser {
   photoURL: string | null;
   role: UserRole;
   title: string;
+  canAccessEvents?: boolean;
   emailVerified?: boolean;
   workspaceId?: string;
   companyName?: string;

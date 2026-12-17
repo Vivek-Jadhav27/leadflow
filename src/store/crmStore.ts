@@ -1,4 +1,4 @@
-import type { Lead, Sequence, Task, ActivityEvent, TeamMember, WorkspaceSettings } from '@/types/crm';
+import type { Lead, Sequence, Task, ActivityEvent, TeamMember, WorkspaceSettings, CrmEvent } from '@/types/crm';
 import { DEFAULT_SETTINGS } from '@/constants/defaultSettings';
 import { api, errorMessage } from '@/lib/apiClient';
 
@@ -12,6 +12,7 @@ export interface CrmState {
   ownerUid: string | null;
   leads: Lead[];
   sequences: Sequence[];
+  events: CrmEvent[];
   tasks: Task[];
   activities: ActivityEvent[];
   team: TeamMember[];
@@ -27,11 +28,14 @@ export interface CrmDelta {
   lead?: Partial<Lead> & { id: string };
   leads?: (Partial<Lead> & { id: string })[];
   sequence?: Sequence;
+  event?: CrmEvent;
+  events?: CrmEvent[];
   tasks?: Task[];
   activities?: ActivityEvent[];
   deletedTaskIds?: string[];
   deletedLeadIds?: string[];
   deletedSequenceIds?: string[];
+  deletedEventIds?: string[];
 }
 
 const STALE_AFTER_MS = 60 * 1000;
@@ -42,6 +46,7 @@ const initialState = (): CrmState => ({
   ownerUid: null,
   leads: [],
   sequences: [],
+  events: [],
   tasks: [],
   activities: [],
   team: [],
@@ -92,11 +97,13 @@ class CrmStore {
   }
 
   applyDelta(d: CrmDelta) {
-    let { leads, sequences, tasks, activities } = this.state;
+    let { leads, sequences, events, tasks, activities } = this.state;
 
     const leadUpdates = [...(d.leads || []), ...(d.lead ? [d.lead] : [])];
     if (leadUpdates.length) leads = upsert(leads, leadUpdates as Lead[]);
     if (d.sequence) sequences = upsert(sequences, [d.sequence]);
+    const eventUpdates = [...(d.events || []), ...(d.event ? [d.event] : [])];
+    if (eventUpdates.length) events = upsert(events, eventUpdates);
     if (d.tasks?.length) tasks = upsert(tasks, d.tasks);
     if (d.activities?.length) {
       activities = upsert(activities, d.activities).sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp)));
@@ -116,7 +123,11 @@ class CrmStore {
       const gone = new Set(d.deletedSequenceIds);
       sequences = sequences.filter((s) => !gone.has(s.id));
     }
-    this.set({ leads, sequences, tasks, activities });
+    if (d.deletedEventIds?.length) {
+      const gone = new Set(d.deletedEventIds);
+      events = events.filter((e) => !gone.has(e.id));
+    }
+    this.set({ leads, sequences, events, tasks, activities });
   }
 
   setSettings(settings: WorkspaceSettings) {
@@ -148,9 +159,10 @@ class CrmStore {
     this.set({ status: this.state.loadedAt ? this.state.status : 'loading' });
 
     const run = (async () => {
-      const [leads, sequences, team, settings, activities] = await Promise.allSettled([
+      const [leads, sequences, events, team, settings, activities] = await Promise.allSettled([
         this.fetchAll<Lead>('/api/leads', 'leads'),
         api<{ sequences: Sequence[] }>('/api/sequences'),
+        api<{ events: CrmEvent[] }>('/api/events'),
         // Tasks tab temporarily disabled
         // this.fetchAll<Task>('/api/tasks', 'tasks'),
         api<{ team: TeamMember[] }>('/api/team'),
@@ -168,13 +180,14 @@ class CrmStore {
 
       take(leads, (v) => { patch.leads = v.items; truncated = truncated || v.truncated; });
       take(sequences, (v) => { patch.sequences = v.sequences || []; });
+      take(events, (v) => { patch.events = v.events || []; });
       // take(tasks, (v) => { patch.tasks = v.items; truncated = truncated || v.truncated; });
       take(team, (v) => { patch.team = v.team || []; });
       take(settings, (v) => { patch.settings = { ...DEFAULT_SETTINGS, ...v.settings }; });
       take(activities, (v) => { patch.activities = v.activities || []; });
 
       patch.truncated = truncated;
-      patch.status = failures.length === 5 ? 'error' : 'ready';
+      patch.status = failures.length === 6 ? 'error' : 'ready';
       patch.error = failures.length ? errorMessage(failures[0], 'Failed to load some data') : null;
       this.set(patch);
     })().finally(() => {

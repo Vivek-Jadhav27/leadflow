@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import type {
   Lead,
   Sequence,
+  CrmEvent,
   Task,
   ActivityEvent,
   WorkspaceSettings,
@@ -26,6 +27,7 @@ const EMPTY: CrmState = {
   ownerUid: null,
   leads: [],
   sequences: [],
+  events: [],
   tasks: [],
   activities: [],
   team: [],
@@ -96,7 +98,7 @@ export function useCRM() {
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [uid]);
 
-  const { leads, sequences, tasks, activities, team, settings } = state;
+  const { leads, sequences, events, tasks, activities, team, settings } = state;
 
   /** Today's date in the workspace time zone, matching what the server uses for due dates. */
   const today = useMemo(() => todayInZone(parseTimezone(settings.timezone)), [settings.timezone, state.loadedAt]);
@@ -315,6 +317,16 @@ export function useCRM() {
     [bulkAction]
   );
 
+  const bulkAssignEvent = useCallback(
+    (ids: string[], eventId: string | null) =>
+      bulkAction(
+        { action: 'assign_event', ids, eventId },
+        (n) => (eventId ? `${n} lead(s) added to event` : `${n} lead(s) removed from event`),
+        'Failed to update event'
+      ),
+    [bulkAction]
+  );
+
   const bulkAssign = useCallback(
     (ids: string[], memberId: string) =>
       bulkAction({ action: 'assign', ids, memberId }, (n) => `${n} leads reassigned`, 'Failed to reassign leads'),
@@ -329,7 +341,7 @@ export function useCRM() {
   const bulkCreateLeads = useCallback(
     async (
       leadsToCreate: Array<Partial<Lead>>,
-      defaults?: { defaultSequenceId?: string; defaultAssignedToId?: string; defaultAssignedToName?: string }
+      defaults?: { defaultSequenceId?: string; defaultEventId?: string; defaultAssignedToId?: string; defaultAssignedToName?: string }
     ): Promise<Lead[]> => {
       try {
         const res = await post<ActionResponse & { count: number; skipped?: number; leads: Lead[] }>('/api/leads/bulk', {
@@ -395,6 +407,34 @@ export function useCRM() {
       return true;
     } catch (err) {
       toast.error(errorMessage(err, 'Failed to delete sequence'));
+      return false;
+    }
+  }, []);
+
+  // ---- events -----------------------------------------------------------------------------------
+
+  const saveEvent = useCallback(
+    async (
+      input: Partial<CrmEvent> & { name: string }
+    ): Promise<CrmEvent | undefined> => {
+      const res = await run(
+        () => post<ActionResponse & { event: CrmEvent }>('/api/events', input),
+        (r) => toast.success(`Event "${r.event.name}" saved`),
+        'Failed to save event'
+      );
+      return res?.event;
+    },
+    []
+  );
+
+  const deleteEvent = useCallback(async (id: string): Promise<boolean> => {
+    try {
+      const res = await api<ActionResponse>(`/api/events?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+      crmStore.applyDelta({ ...res, deletedEventIds: [id] });
+      toast.success('Event deleted (leads remain in All Leads)');
+      return true;
+    } catch (err) {
+      toast.error(errorMessage(err, 'Failed to delete event'));
       return false;
     }
   }, []);
@@ -469,6 +509,7 @@ export function useCRM() {
   return {
     leads,
     sequences,
+    events,
     tasks,
     activities,
     team,
@@ -493,6 +534,7 @@ export function useCRM() {
     advanceLeadStep,
     bulkAssign,
     bulkAssignSequence,
+    bulkAssignEvent,
     assignSequenceToLead,
     submitCustomSequence,
     markConnectionAccepted,
@@ -507,6 +549,9 @@ export function useCRM() {
     duplicateSequence,
     deleteSequence,
     toggleSequenceStatus,
+    // Events
+    saveEvent,
+    deleteEvent,
     // Tasks
     createTask,
     updateTaskStatus,

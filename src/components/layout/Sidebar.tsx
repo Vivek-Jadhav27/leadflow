@@ -7,6 +7,7 @@ import {
   Sparkles,
   LayoutDashboard,
   Layers,
+  CalendarDays,
   GitBranch,
   // CheckSquare, // used by the disabled Tasks tab
   Users2,
@@ -23,8 +24,9 @@ export interface SidebarProps {
 
 export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => {
   const pathname = usePathname();
-  const { user, isAdmin, role } = useAuthContext();
+  const { user, isAdmin, canAccessEvents, role } = useAuthContext();
   const isOwnerOrAdmin = isAdmin || user?.role === 'admin' || role === 'admin';
+  const showEventsTab = isOwnerOrAdmin || canAccessEvents;
 
   const isDashboardActive =
     pathname === ROUTES.DASHBOARD ||
@@ -46,6 +48,16 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
       icon: Layers,
       isActive: pathname === ROUTES.LEADS || pathname.startsWith('/leads/'),
     },
+    ...(showEventsTab
+      ? [
+          {
+            label: 'Events',
+            href: ROUTES.EVENTS,
+            icon: CalendarDays,
+            isActive: pathname === ROUTES.EVENTS || pathname.startsWith('/events/'),
+          },
+        ]
+      : []),
     {
       label: 'Sequences',
       href: ROUTES.SEQUENCES,

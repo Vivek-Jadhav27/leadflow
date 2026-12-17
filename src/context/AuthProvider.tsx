@@ -13,6 +13,7 @@ interface AuthContextType {
   user: AuthUser | null;
   role: UserRole;
   isAdmin: boolean;
+  canAccessEvents: boolean;
   loading: boolean;
   isAuthenticated: boolean;
   emailVerified: boolean;
@@ -303,6 +304,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const role: UserRole = user?.role || 'sdr';
   const isAdmin = role === 'admin';
+  const canAccessEvents = isAdmin || Boolean(user?.canAccessEvents);
   const emailVerified = user?.emailVerified ?? false;
 
   return (
@@ -311,6 +313,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         user,
         role,
         isAdmin,
+        canAccessEvents,
         loading,
         isAuthenticated: !!user,
         emailVerified,

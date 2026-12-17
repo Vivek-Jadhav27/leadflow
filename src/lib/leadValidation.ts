@@ -9,6 +9,7 @@ const PROTECTED_LEAD_FIELDS = [
   'createdAt',
   'capturedBy',
   'capturedByUid',
+  'eventName',
 ];
 const ASSIGNMENT_FIELDS = ['assignedToId', 'assignedToName', 'assignedToEmail'];
 
@@ -106,6 +107,23 @@ export async function resolveAssignee(
   const m = memberDoc.data() || {};
   const email = (u.email as string) || '';
   return { uid, name: (u.name as string) || (m.name as string) || email.split('@')[0], email };
+}
+
+/** Resolves an event inside the workspace, returning its canonical id and name. */
+export async function resolveEvent(
+  workspaceId: string,
+  eventId: string
+): Promise<{ id: string; name: string; defaultSequenceId: string | null } | null> {
+  const id = str(eventId, 200);
+  if (!id) return null;
+  const snap = await adminDb.collection('events').doc(id).get();
+  const data = snap.data();
+  if (!snap.exists || !data || data.workspaceId !== workspaceId) return null;
+  return {
+    id: snap.id,
+    name: str(data.name, 200) || 'Untitled Event',
+    defaultSequenceId: typeof data.defaultSequenceId === 'string' && data.defaultSequenceId ? data.defaultSequenceId : null,
+  };
 }
 
 const STEP_ACTIONS = ['connection_request', 'wait_for_acceptance', 'send_message', 'wait_delay', 'followup', 'complete_details'];
