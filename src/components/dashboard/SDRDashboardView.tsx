@@ -53,7 +53,7 @@ export function SDRDashboardView() {
   } = useCRM();
 
   // Search & Filter state
-  const [activeTab, setActiveTab] = useState<'all' | 'message' | 'followup' | 'completed'>('all');
+  const [activeTab, setActiveTab] = useState<'due_today' | 'overdue' | 'message' | 'followup' | 'completed'>('due_today');
   const [searchQuery, setSearchQuery] = useState('');
   const [sdrFilter, setSdrFilter] = useState<string>('all'); // admin only: 'all' or an SDR id
   const [copiedTaskId, setCopiedTaskId] = useState<string | null>(null);
@@ -270,9 +270,11 @@ export function SDRDashboardView() {
       } else if (activeTab === 'followup') {
         if (item.isCompleted) return false;
         if (item.type !== 'followup') return false;
+      } else if (activeTab === 'overdue') {
+        if (item.isCompleted || !item.isOverdue) return false;
       } else {
-        // 'all' tab shows pending/overdue
-        if (item.isCompleted) return false;
+        // 'due_today' tab shows pending items due today (not overdue)
+        if (item.isCompleted || item.isOverdue) return false;
       }
 
       // Search query
@@ -295,8 +297,9 @@ export function SDRDashboardView() {
     const followupsDue = todayItems.filter((i) => !i.isCompleted && i.type === 'followup').length;
     const completedToday = todayItems.filter((i) => i.isCompleted).length;
     const overdueCount = todayItems.filter((i) => !i.isCompleted && i.isOverdue).length;
+    const dueTodayCount = todayItems.filter((i) => !i.isCompleted && !i.isOverdue).length;
 
-    return { totalPending, messagesDue, followupsDue, completedToday, overdueCount };
+    return { totalPending, messagesDue, followupsDue, completedToday, overdueCount, dueTodayCount };
   }, [todayItems]);
 
   // Generate personalized template matching exact sequence step
@@ -607,18 +610,37 @@ export function SDRDashboardView() {
           <div className="flex items-center gap-2 mt-4 pt-3 border-t border-[#f0f4f8] overflow-x-auto text-xs">
             <button
               type="button"
-              onClick={() => setActiveTab('all')}
+              onClick={() => setActiveTab('due_today')}
               className={`px-3 py-1.5 rounded-md font-semibold transition-colors flex items-center gap-1.5 shrink-0 ${
-                activeTab === 'all'
+                activeTab === 'due_today'
                   ? 'bg-[#2d3e50] text-white shadow-xs'
                   : 'text-[#516f90] hover:bg-[#f8fafc] hover:text-[#2d3e50]'
               }`}
             >
-              <span>All Today</span>
+              <Calendar className="h-3.5 w-3.5" />
+              <span>Due Today</span>
               <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${
-                activeTab === 'all' ? 'bg-[#1f2a37] text-white' : 'bg-[#eef2f6] text-[#516f90]'
+                activeTab === 'due_today' ? 'bg-[#1f2a37] text-white' : 'bg-[#eef2f6] text-[#516f90]'
               }`}>
-                {counts.totalPending}
+                {counts.dueTodayCount}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('overdue')}
+              className={`px-3 py-1.5 rounded-md font-semibold transition-colors flex items-center gap-1.5 shrink-0 ${
+                activeTab === 'overdue'
+                  ? 'bg-rose-600 text-white shadow-xs'
+                  : 'text-[#516f90] hover:bg-[#f8fafc] hover:text-[#2d3e50]'
+              }`}
+            >
+              <AlertCircle className="h-3.5 w-3.5" />
+              <span>Overdue</span>
+              <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+                activeTab === 'overdue' ? 'bg-rose-800 text-white' : 'bg-rose-50 text-rose-600'
+              }`}>
+                {counts.overdueCount}
               </span>
             </button>
 
@@ -688,11 +710,17 @@ export function SDRDashboardView() {
               <h3 className="text-base font-bold text-[#2d3e50]">
                 {activeTab === 'completed'
                   ? 'No tasks completed yet today'
+                  : activeTab === 'overdue'
+                  ? 'No overdue tasks!'
                   : 'All caught up for today!'}
               </h3>
               <p className="text-xs text-[#516f90] max-w-md mx-auto leading-relaxed">
                 {activeTab === 'completed'
                   ? 'Mark outreach messages or follow-ups as sent to log them in today\'s completed records.'
+                  : activeTab === 'overdue'
+                  ? 'You have no overdue tasks or follow-ups. Great job staying on top of your queue!'
+                  : activeTab === 'due_today' && counts.overdueCount > 0
+                  ? 'No tasks are due today. Check the Overdue tab for pending items from earlier dates.'
                   : 'You have completed all scheduled tasks and follow-ups for today. Great job keeping your pipeline active!'}
               </p>
               <div className="flex items-center justify-center gap-2 pt-2">
